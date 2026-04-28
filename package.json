@@ -1,0 +1,15 @@
+{
+  "name": "bluff-multiplayer",
+  "version": "1.0.0",
+  "description": "Multiplayer Bluff card game over LAN",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "uuid": "^14.0.0",
+    "ws": "^8.16.0"
+  }
+}

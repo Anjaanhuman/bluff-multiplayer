@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BLUFF — Multiplayer</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --card-bg: #1a1a26;
+    --border: #2a2a3e;
+    --accent: #e8c547;
+    --accent2: #e84747;
+    --accent3: #47e8c5;
+    --text: #e8e8f0;
+    --muted: #6b6b8a;
+    --green: #4caf7d;
+    --red: #e84747;
+    --glow: rgba(232,197,71,0.15);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'Space Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    background-image:
+      radial-gradient(ellipse at 20% 20%, rgba(232,197,71,0.04) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(71,232,197,0.04) 0%, transparent 50%);
+  }
+  .screen { display:none; min-height:100vh; }
+  .screen.active { display:flex; flex-direction:column; }
+
+  /* ── LOBBY ── */
+  #lobby { align-items:center; justify-content:center; gap:2rem; padding:2rem; }
+  .logo h1 {
+    font-family:'Playfair Display',serif; font-size:clamp(3.5rem,10vw,7rem);
+    font-weight:900; letter-spacing:-0.02em; text-align:center;
+    background:linear-gradient(135deg,var(--accent) 0%,#f0a500 50%,var(--accent2) 100%);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 40px rgba(232,197,71,0.3));
+  }
+  .logo p { color:var(--muted); font-size:0.72rem; letter-spacing:0.3em; text-transform:uppercase; text-align:center; margin-top:0.4rem; }
+
+  .panel {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:16px; padding:1.75rem; width:100%; max-width:420px;
+    display:flex; flex-direction:column; gap:1rem;
+  }
+  .panel h2 { font-family:'Playfair Display',serif; font-size:1.2rem; color:var(--accent); padding-bottom:0.75rem; border-bottom:1px solid var(--border); }
+
+  .tabs { display:flex; gap:0.5rem; }
+  .tab {
+    flex:1; padding:0.55rem; border-radius:8px; border:1px solid var(--border);
+    background:transparent; color:var(--muted); cursor:pointer;
+    font-family:'Space Mono',monospace; font-size:0.72rem; letter-spacing:0.1em;
+    text-transform:uppercase; transition:all 0.2s;
+  }
+  .tab.active { background:var(--accent); color:#000; border-color:var(--accent); }
+
+  .tab-content { display:none; flex-direction:column; gap:0.9rem; }
+  .tab-content.active { display:flex; }
+
+  .field { display:flex; flex-direction:column; gap:0.35rem; }
+  .field label { font-size:0.66rem; letter-spacing:0.15em; color:var(--muted); text-transform:uppercase; }
+  .field input {
+    background:var(--card-bg); border:1px solid var(--border); border-radius:8px;
+    color:var(--text); font-family:'Space Mono',monospace; font-size:0.9rem;
+    padding:0.65rem 0.9rem; outline:none; transition:border-color 0.2s; width:100%;
+  }
+  .field input:focus { border-color:var(--accent); }
+  .field input.code-input { text-transform:uppercase; letter-spacing:0.3em; font-size:1.1rem; text-align:center; }
+
+  .btn {
+    font-family:'Space Mono',monospace; font-size:0.78rem; letter-spacing:0.1em;
+    text-transform:uppercase; padding:0.7rem 1.3rem; border-radius:8px;
+    border:none; cursor:pointer; transition:all 0.2s; font-weight:700; width:100%;
+  }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),#f0a500); color:#000; }
+  .btn-primary:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(232,197,71,0.3); }
+  .btn-secondary { background:transparent; border:1px solid var(--border); color:var(--text); }
+  .btn-secondary:hover { border-color:var(--accent); color:var(--accent); }
+  .btn-danger { background:linear-gradient(135deg,var(--red),#c0392b); color:#fff; }
+  .btn-danger:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(232,71,71,0.3); }
+  .btn-success { background:linear-gradient(135deg,var(--green),#27ae60); color:#fff; }
+  .btn-success:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(76,175,125,0.3); }
+  .btn:disabled { opacity:0.4; cursor:not-allowed; transform:none !important; box-shadow:none !important; }
+  .btn-sm { width:auto; padding:0.4rem 0.9rem; font-size:0.68rem; }
+
+  /* ── WAITING ROOM ── */
+  #waiting { align-items:center; justify-content:center; gap:1.5rem; padding:2rem; }
+  .waiting-panel {
+    background:var(--surface); border:1px solid var(--border); border-radius:16px;
+    padding:2rem; width:100%; max-width:500px; display:flex; flex-direction:column; gap:1.25rem;
+  }
+  .waiting-panel h2 { font-family:'Playfair Display',serif; font-size:1.4rem; color:var(--accent); }
+  .code-display {
+    background:var(--card-bg); border:1px solid var(--accent); border-radius:12px;
+    padding:1.25rem; text-align:center;
+  }
+  .code-display .code {
+    font-family:'Playfair Display',serif; font-size:3rem; font-weight:900;
+    color:var(--accent); letter-spacing:0.2em; line-height:1;
+  }
+  .code-display p { color:var(--muted); font-size:0.68rem; letter-spacing:0.15em; text-transform:uppercase; margin-top:0.4rem; }
+  .player-list { display:flex; flex-direction:column; gap:0.5rem; }
+  .player-list-item {
+    display:flex; align-items:center; justify-content:space-between;
+    background:var(--card-bg); border:1px solid var(--border);
+    border-radius:8px; padding:0.6rem 0.9rem;
+  }
+  .player-list-item .pname { font-size:0.85rem; font-weight:700; }
+  .player-list-item .pbadge {
+    font-size:0.62rem; padding:0.2rem 0.55rem; border-radius:10px; font-weight:700;
+  }
+  .badge-host { background:var(--accent); color:#000; }
+  .badge-ready { background:var(--green); color:#fff; }
+  .badge-you { background:var(--accent3); color:#000; }
+  .badge-offline { background:var(--border); color:var(--muted); }
+  .waiting-note { font-size:0.72rem; color:var(--muted); text-align:center; line-height:1.6; }
+
+  /* ── GAME ── */
+  #game { flex-direction:column; height:100vh; overflow:hidden; }
+
+  .game-header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:0.6rem 1.25rem; background:var(--surface);
+    border-bottom:1px solid var(--border); flex-shrink:0;
+  }
+  .game-title { font-family:'Playfair Display',serif; font-size:1.25rem; color:var(--accent); }
+  .game-meta { display:flex; align-items:center; gap:0.75rem; font-size:0.7rem; color:var(--muted); }
+  .turn-chip {
+    padding:0.28rem 0.75rem; border-radius:20px;
+    background:var(--glow); border:1px solid var(--accent);
+    color:var(--accent); font-size:0.68rem;
+  }
+
+  .game-body { flex:1; display:grid; grid-template-columns:1fr 260px; overflow:hidden; }
+  .main-area { display:flex; flex-direction:column; overflow:hidden; }
+
+  /* opponents */
+  .opponents-zone {
+    padding:0.6rem 0.9rem; display:flex; gap:0.6rem; flex-wrap:wrap;
+    border-bottom:1px solid var(--border); flex-shrink:0;
+  }
+  .opp-card {
+    background:var(--card-bg); border:1px solid var(--border);
+    border-radius:10px; padding:0.5rem 0.8rem; min-width:120px;
+    transition:all 0.3s; position:relative;
+  }
+  .opp-card.my-turn-opp { border-color:var(--accent); box-shadow:0 0 16px var(--glow); }
+  .opp-card.dead { opacity:0.3; border-style:dashed; }
+  .opp-card.offline { opacity:0.5; }
+  .opp-name { font-size:0.75rem; font-weight:700; margin-bottom:0.2rem; }
+  .opp-hand { display:flex; gap:2px; flex-wrap:wrap; }
+  .mini-card {
+    width:14px; height:20px; border-radius:2px;
+    background:linear-gradient(135deg,#2a2a4e,#1a1a36); border:1px solid var(--border);
+  }
+  .opp-meta { font-size:0.65rem; color:var(--muted); margin-top:0.2rem; }
+  .opp-badge { position:absolute; top:-6px; right:8px; font-size:0.58rem; padding:1px 6px; border-radius:10px; font-weight:700; }
+
+  /* pile */
+  .pile-zone {
+    flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.85rem; padding:0.85rem;
+  }
+  .pile-visual { position:relative; width:110px; height:150px; }
+  .pv-card {
+    position:absolute; width:75px; height:105px; border-radius:8px;
+    border:2px solid var(--border); background:linear-gradient(135deg,#2a2a4e,#1a1a36);
+    display:flex; align-items:center; justify-content:center; font-size:1.4rem;
+  }
+  .pv-card:nth-child(1) { transform:rotate(-6deg); top:10px; left:18px; }
+  .pv-card:nth-child(2) { transform:rotate(2deg);  top:18px; left:22px; }
+  .pv-card:nth-child(3) { transform:rotate(10deg); top:4px;  left:14px; }
+  .pile-num { font-family:'Playfair Display',serif; font-size:2rem; font-weight:900; color:var(--accent); }
+  .pile-lbl { font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--muted); }
+  .pile-claim-box {
+    font-size:0.82rem; background:var(--card-bg); border:1px solid var(--border);
+    border-radius:8px; padding:0.45rem 1rem; text-align:center;
+  }
+  .pile-claim-box strong { color:var(--accent); }
+  .action-row { display:flex; gap:0.6rem; }
+
+  /* controls */
+  .play-controls {
+    border-top:1px solid var(--border); padding:0.6rem 0.9rem;
+    display:flex; align-items:center; gap:0.7rem; flex-wrap:wrap;
+    background:var(--surface); flex-shrink:0;
+  }
+  .ctrl-label { font-size:0.65rem; text-transform:uppercase; letter-spacing:0.1em; color:var(--muted); }
+  .rank-sel {
+    background:var(--card-bg); border:1px solid var(--border); border-radius:6px;
+    color:var(--text); font-family:'Space Mono',monospace; font-size:0.8rem;
+    padding:0.38rem 0.6rem; outline:none; cursor:pointer;
+  }
+  .rank-sel:focus { border-color:var(--accent); }
+  .sel-badge {
+    font-size:0.72rem; color:var(--muted); background:var(--card-bg);
+    padding:0.28rem 0.65rem; border-radius:6px; border:1px solid var(--border);
+  }
+  .sel-badge strong { color:var(--accent); }
+
+  /* hand */
+  .hand-zone { border-top:1px solid var(--border); padding:0.6rem 0.9rem; flex-shrink:0; }
+  .hand-label {
+    font-size:0.65rem; letter-spacing:0.18em; text-transform:uppercase; color:var(--muted);
+    margin-bottom:0.5rem; display:flex; align-items:center; justify-content:space-between;
+  }
+  .hand-label span { color:var(--accent); font-size:0.82rem; }
+  .hand-cards { display:flex; gap:0.45rem; flex-wrap:wrap; }
+  .play-card {
+    width:55px; height:78px; border-radius:8px; border:2px solid var(--border);
+    background:var(--card-bg); cursor:pointer;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    transition:all 0.18s; user-select:none; position:relative;
+  }
+  .play-card .rank { font-family:'Playfair Display',serif; font-weight:700; font-size:0.95rem; line-height:1; }
+  .play-card .suit { font-size:1rem; line-height:1; }
+  .play-card.red .rank, .play-card.red .suit { color:var(--red); }
+  .play-card.black .rank, .play-card.black .suit { color:var(--text); }
+  .play-card:hover { transform:translateY(-8px); border-color:var(--accent); }
+  .play-card.sel { transform:translateY(-12px); border-color:var(--accent); box-shadow:0 8px 24px var(--glow); background:rgba(232,197,71,0.1); }
+  .play-card.dis { opacity:0.45; cursor:not-allowed; transform:none !important; border-color:var(--border) !important; }
+
+  /* sidebar */
+  .sidebar { border-left:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
+  .sb-hdr {
+    padding:0.6rem 0.9rem; border-bottom:1px solid var(--border);
+    font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--muted);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  .dot { width:6px; height:6px; border-radius:50%; background:var(--green); animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .log { flex:1; overflow-y:auto; padding:0.6rem; display:flex; flex-direction:column; gap:0.35rem; }
+  .log-entry {
+    font-size:0.67rem; line-height:1.5; padding:0.3rem 0.55rem;
+    border-radius:5px; border-left:2px solid var(--border); background:var(--card-bg);
+    animation:slideIn 0.25s ease;
+  }
+  @keyframes slideIn { from{opacity:0;transform:translateX(-6px)} to{opacity:1;transform:none} }
+  .log-entry.bluff { border-left-color:var(--red); }
+  .log-entry.caught { border-left-color:var(--green); }
+  .log-entry.system { border-left-color:var(--accent); }
+  .log-entry .la { color:var(--accent); font-weight:700; }
+
+  /* overlay */
+  .overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,0.85);
+    display:none; align-items:center; justify-content:center; z-index:100; backdrop-filter:blur(4px);
+  }
+  .overlay.show { display:flex; }
+  .modal {
+    background:var(--surface); border:1px solid var(--border); border-radius:16px;
+    padding:2rem; max-width:400px; width:90%; text-align:center;
+    display:flex; flex-direction:column; gap:1rem; animation:mIn 0.3s ease;
+  }
+  @keyframes mIn { from{opacity:0;transform:scale(0.9) translateY(-20px)} to{opacity:1;transform:none} }
+  .modal h2 { font-family:'Playfair Display',serif; font-size:1.75rem; }
+  .modal h2.win { color:var(--accent); }
+  .modal h2.lose { color:var(--red); }
+  .modal p { font-size:0.82rem; color:var(--muted); line-height:1.6; }
+  .reveal-grid { display:flex; gap:0.45rem; flex-wrap:wrap; justify-content:center; padding:0.5rem; background:var(--card-bg); border-radius:8px; }
+  .btn-row { display:flex; gap:0.6rem; justify-content:center; }
+  .btn-row .btn { width:auto; }
+
+  /* toast */
+  .toast {
+    position:fixed; bottom:1.5rem; left:50%; transform:translateX(-50%) translateY(20px);
+    background:var(--card-bg); border:1px solid var(--accent);
+    color:var(--accent); font-size:0.75rem; padding:0.55rem 1.1rem;
+    border-radius:30px; z-index:200; opacity:0; transition:all 0.3s; pointer-events:none; white-space:nowrap;
+  }
+  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* connection status */
+  .conn-badge {
+    font-size:0.62rem; padding:0.2rem 0.6rem; border-radius:10px; font-weight:700;
+  }
+  .conn-ok { background:var(--green); color:#fff; }
+  .conn-lost { background:var(--red); color:#fff; animation:pulse 1s infinite; }
+
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+  @media (max-width: 640px) {
+    .game-body { grid-template-columns:1fr; }
+    .sidebar { display:none; }
+    .hand-zone { padding:0.5rem; }
+    .play-card { width:46px; height:66px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══ LOBBY ═══ -->
+<div class="screen active" id="lobby">
+  <div class="logo"><h1>BLUFF</h1><p>Multiplayer · Local Network</p></div>
+  <div class="panel">
+    <div class="tabs">
+      <button class="tab active" onclick="lobbyTab('create')">Create Game</button>
+      <button class="tab" onclick="lobbyTab('join')">Join Game</button>
+    </div>
+
+    <div class="tab-content active" id="tc-create">
+      <div class="field">
+        <label>Your Name</label>
+        <input type="text" id="create-name" placeholder="Enter your name" maxlength="16" value="Host">
+      </div>
+      <button class="btn btn-primary" onclick="createGame()">Create Session →</button>
+    </div>
+
+    <div class="tab-content" id="tc-join">
+      <div class="field">
+        <label>Your Name</label>
+        <input type="text" id="join-name" placeholder="Enter your name" maxlength="16">
+      </div>
+      <div class="field">
+        <label>Session Code</label>
+        <input type="text" id="join-code" class="code-input" placeholder="XXXXX" maxlength="5"
+               oninput="this.value=this.value.toUpperCase()">
+      </div>
+      <button class="btn btn-primary" onclick="joinGame()">Join Session →</button>
+    </div>
+  </div>
+
+  <div style="font-size:0.68rem;color:var(--muted);text-align:center;max-width:320px;line-height:1.7">
+    Everyone must be on the <strong style="color:var(--accent)">same WiFi network</strong>.<br>
+    Host creates a session and shares the 5-letter code.
+  </div>
+</div>
+
+<!-- ═══ WAITING ROOM ═══ -->
+<div class="screen" id="waiting">
+  <div class="waiting-panel">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <h2>Waiting Room</h2>
+      <span class="conn-badge conn-ok" id="conn-status">Connected</span>
+    </div>
+
+    <div class="code-display">
+      <div class="code" id="w-code">—</div>
+      <p>Share this code with friends</p>
+    </div>
+
+    <div>
+      <div style="font-size:0.65rem;text-transform:uppercase;letter-spacing:0.15em;color:var(--muted);margin-bottom:0.5rem">
+        Players (<span id="w-count">0</span>/6)
+      </div>
+      <div class="player-list" id="w-players"></div>
+    </div>
+
+    <div class="waiting-note" id="w-note">Waiting for host to start the game…</div>
+    <button class="btn btn-primary" id="btn-start" style="display:none" onclick="requestStart()">
+      Start Game ▶
+    </button>
+    <button class="btn btn-secondary btn-sm" style="width:auto;align-self:flex-start" onclick="leaveSession()">← Leave</button>
+  </div>
+</div>
+
+<!-- ═══ GAME ═══ -->
+<div class="screen" id="game">
+  <div class="game-header">
+    <div class="game-title">BLUFF</div>
+    <div class="game-meta">
+      <span class="turn-chip" id="turn-chip">Your Turn</span>
+      <span>Round <strong id="g-round">1</strong></span>
+      <span>Pile: <strong id="g-pile-hdr">0</strong></span>
+      <span class="conn-badge conn-ok" id="g-conn">●</span>
+    </div>
+  </div>
+
+  <div class="game-body">
+    <div class="main-area">
+      <div class="opponents-zone" id="opp-zone"></div>
+      <div class="pile-zone">
+        <div class="pile-visual">
+          <div class="pv-card">🂠</div>
+          <div class="pv-card">🂠</div>
+          <div class="pv-card">🂠</div>
+        </div>
+        <div class="pile-num" id="g-pile">0</div>
+        <div class="pile-lbl">Cards in Pile</div>
+        <div class="pile-claim-box" id="g-claim">— No claim yet —</div>
+        <div class="action-row">
+          <button class="btn btn-danger btn-sm" id="btn-bluff" onclick="callBluff()" disabled>Call BLUFF! 👀</button>
+          <button class="btn btn-success btn-sm" id="btn-pass" onclick="passTurn()" disabled>Pass ✓</button>
+        </div>
+      </div>
+      <div class="play-controls" id="play-ctrl">
+        <span class="ctrl-label">Declare:</span>
+        <select class="rank-sel" id="g-rank-claim">
+          <option>2</option><option>3</option><option>4</option><option>5</option>
+          <option>6</option><option>7</option><option>8</option><option>9</option>
+          <option>10</option><option>J</option><option>Q</option><option>K</option><option>A</option>
+        </select>
+        <div class="sel-badge">Sel: <strong id="g-sel">0</strong></div>
+        <button class="btn btn-primary btn-sm" id="btn-play" onclick="playCards()" disabled>Play ▶</button>
+      </div>
+      <div class="hand-zone">
+        <div class="hand-label">Your Hand <span id="g-hand-count">0</span></div>
+        <div class="hand-cards" id="g-hand"></div>
+      </div>
+    </div>
+    <div class="sidebar">
+      <div class="sb-hdr">Game Log <div class="dot"></div></div>
+      <div class="log" id="g-log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="m-title">—</h2>
+    <p id="m-body"></p>
+    <div class="reveal-grid" id="m-reveal" style="display:none"></div>
+    <div class="btn-row" id="m-btns"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════
+//  CONNECTION
+// ══════════════════════════════════════════════
+let ws = null;
+let clientId = null;
+let myPlayerId = null;
+let sessionId = null;
+let isHost = false;
+let gameState = null;
+let selectedCards = new Set(); // indices into my hand
+let reconnectTimer = null;
+
+const SUIT_COLORS = {'♠':'black','♣':'black','♥':'red','♦':'red'};
+
+function connect() {
+  const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${protocol}://${location.host}`);
+
+  ws.onopen = () => {
+    setConnStatus(true);
+    clearInterval(reconnectTimer);
+    if (clientId) send({ type: 'ping' }); // reconnect ping
+  };
+
+  ws.onmessage = ({ data }) => {
+    let msg;
+    try { msg = JSON.parse(data); } catch { return; }
+    handleMessage(msg);
+  };
+
+  ws.onclose = () => {
+    setConnStatus(false);
+    reconnectTimer = setTimeout(connect, 3000);
+  };
+
+  ws.onerror = () => ws.close();
+}
+
+function send(data) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
+}
+
+function setConnStatus(ok) {
+  document.querySelectorAll('.conn-badge').forEach(el => {
+    el.textContent = ok ? '● Live' : '● Reconnecting…';
+    el.className = `conn-badge ${ok ? 'conn-ok' : 'conn-lost'}`;
+  });
+}
+
+// ══════════════════════════════════════════════
+//  MESSAGE HANDLER
+// ══════════════════════════════════════════════
+function handleMessage(msg) {
+  switch (msg.type) {
+    case 'connected':
+      clientId = msg.clientId;
+      break;
+
+    case 'pong': break;
+
+    case 'sessionCreated':
+    case 'sessionJoined':
+      sessionId = msg.sessionId;
+      myPlayerId = msg.playerId;
+      break;
+
+    case 'lobby':
+      sessionId = msg.sessionId;
+      myPlayerId = msg.yourId;
+      isHost = msg.isHost;
+      renderWaiting(msg);
+      showScreen('waiting');
+      break;
+
+    case 'gameStarted':
+    case 'state':
+      gameState = msg;
+      renderGame();
+      if (msg.type === 'gameStarted') showScreen('game');
+      break;
+
+    case 'bluffResult':
+      gameState = msg; // state is merged into msg
+      showBluffModal(msg);
+      renderGame();
+      break;
+
+    case 'gameOver':
+      gameState = { ...gameState, ...msg };
+      renderGame();
+      showEndModal(msg.winnerId === myPlayerId, msg.winnerName);
+      break;
+
+    case 'error':
+      showToast('⚠ ' + msg.msg);
+      break;
+  }
+}
+
+// ══════════════════════════════════════════════
+//  LOBBY ACTIONS
+// ══════════════════════════════════════════════
+function lobbyTab(tab) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', (i===0&&tab==='create')||(i===1&&tab==='join')));
+  document.getElementById('tc-create').classList.toggle('active', tab==='create');
+  document.getElementById('tc-join').classList.toggle('active', tab==='join');
+}
+
+function createGame() {
+  const name = document.getElementById('create-name').value.trim() || 'Host';
+  send({ type: 'createSession', name });
+}
+
+function joinGame() {
+  const name = document.getElementById('join-name').value.trim() || 'Player';
+  const code = document.getElementById('join-code').value.trim().toUpperCase();
+  if (!code || code.length < 5) { showToast('Enter the 5-letter session code'); return; }
+  send({ type: 'joinSession', sessionId: code, name });
+}
+
+function requestStart() {
+  send({ type: 'startGame' });
+}
+
+function leaveSession() {
+  sessionId = null; myPlayerId = null; isHost = false;
+  showScreen('lobby');
+}
+
+// ══════════════════════════════════════════════
+//  WAITING ROOM RENDER
+// ══════════════════════════════════════════════
+function renderWaiting(data) {
+  document.getElementById('w-code').textContent = data.sessionId;
+  document.getElementById('w-count').textContent = data.players.length;
+  document.getElementById('btn-start').style.display = isHost ? 'block' : 'none';
+  document.getElementById('w-note').textContent = isHost
+    ? `Share code "${data.sessionId}" — start when everyone's in!`
+    : 'Waiting for host to start the game…';
+
+  document.getElementById('w-players').innerHTML = data.players.map((p, i) => {
+    const badges = [];
+    if (i === 0) badges.push('<span class="pbadge badge-host">HOST</span>');
+    if (p.id === myPlayerId) badges.push('<span class="pbadge badge-you">YOU</span>');
+    if (!p.connected) badges.push('<span class="pbadge badge-offline">OFFLINE</span>');
+    return `<div class="player-list-item">
+      <span class="pname">${p.name}</span>
+      <div style="display:flex;gap:0.3rem">${badges.join('')}</div>
+    </div>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════
+//  GAME RENDER
+// ══════════════════════════════════════════════
+function renderGame() {
+  if (!gameState || !gameState.players) return;
+  const G = gameState;
+  const isMyTurn = G.currentPlayer === myPlayerId;
+  const me = G.players.find(p => p.id === myPlayerId);
+  if (!me) return;
+
+  // Header
+  const cp = G.players[G.currentPlayer];
+  document.getElementById('turn-chip').textContent = isMyTurn ? 'Your Turn !' : `${cp?.name}'s Turn`;
+  document.getElementById('g-round').textContent = G.round || 1;
+  document.getElementById('g-pile-hdr').textContent = G.pileCount || 0;
+
+  // Opponents
+  const oppZone = document.getElementById('opp-zone');
+  oppZone.innerHTML = G.players.filter(p => p.id !== myPlayerId).map(p => {
+    const isActive = G.currentPlayer === p.id;
+    const cls = [isActive?'my-turn-opp':'', p.eliminated?'dead':'', !p.connected?'offline':''].filter(Boolean).join(' ');
+    const miniCards = Array(Math.min(p.handCount,14)).fill('<span class="mini-card"></span>').join('');
+    const extra = p.handCount > 14 ? `<span style="font-size:0.6rem;color:var(--muted)"> +${p.handCount-14}</span>` : '';
+    return `<div class="opp-card ${cls}">
+      <span class="opp-badge badge-ai" style="background:${p.connected?'var(--accent3)':'var(--border)'}">
+        ${!p.connected ? 'AFK' : isActive ? 'TURN' : ''}
+      </span>
+      <div class="opp-name">${p.name}${p.eliminated?' ☠':''}</div>
+      <div class="opp-hand">${miniCards}${extra}</div>
+      <div class="opp-meta">${p.handCount} card${p.handCount!==1?'s':''}</div>
+    </div>`;
+  }).join('');
+
+  // Pile
+  document.getElementById('g-pile').textContent = G.pileCount || 0;
+  if (G.lastClaim) {
+    const claimer = G.players.find(p => p.id === G.lastClaim.playerId);
+    document.getElementById('g-claim').innerHTML =
+      `<strong>${claimer?.name}</strong> claimed <strong>${G.lastClaim.count}×${G.lastClaim.rank}</strong>`;
+  } else {
+    document.getElementById('g-claim').textContent = '— No claim yet —';
+  }
+
+  // Controls
+  const selCount = selectedCards.size;
+  document.getElementById('g-sel').textContent = selCount;
+  document.getElementById('btn-play').disabled = !isMyTurn || selCount === 0;
+  document.getElementById('btn-bluff').disabled = !isMyTurn || !G.lastClaim || G.lastClaim.playerId === myPlayerId;
+  document.getElementById('btn-pass').disabled = !isMyTurn || !G.lastClaim;
+
+  // Hand
+  const hand = me.hand || [];
+  const handEl = document.getElementById('g-hand');
+  handEl.innerHTML = hand.map((card, i) => {
+    const color = SUIT_COLORS[card.suit] || 'black';
+    const isSel = selectedCards.has(i) ? 'sel' : '';
+    const isDis = !isMyTurn ? 'dis' : '';
+    return `<div class="play-card ${color} ${isSel} ${isDis}" onclick="${isMyTurn?`toggleCard(${i})`:''}">
+      <div class="rank">${card.rank}</div>
+      <div class="suit">${card.suit}</div>
+    </div>`;
+  }).join('');
+  document.getElementById('g-hand-count').textContent = `${hand.length} card${hand.length!==1?'s':''}`;
+
+  // Log
+  const logEl = document.getElementById('g-log');
+  logEl.innerHTML = [...(G.log||[])].reverse().map(e =>
+    `<div class="log-entry ${e.type||''}"><span class="la">${e.actor}</span> ${e.msg}</div>`
+  ).join('');
+}
+
+// ══════════════════════════════════════════════
+//  PLAYER ACTIONS
+// ══════════════════════════════════════════════
+function toggleCard(i) {
+  if (selectedCards.has(i)) selectedCards.delete(i);
+  else selectedCards.add(i);
+  renderGame();
+}
+
+function playCards() {
+  if (!selectedCards.size) { showToast('Select at least 1 card'); return; }
+  const rank = document.getElementById('g-rank-claim').value;
+  send({ type: 'playCards', cardIndices: [...selectedCards], declaredRank: rank });
+  selectedCards.clear();
+}
+
+function callBluff() {
+  send({ type: 'callBluff' });
+}
+
+function passTurn() {
+  send({ type: 'passTurn' });
+  selectedCards.clear();
+}
+
+// ══════════════════════════════════════════════
+//  MODALS
+// ══════════════════════════════════════════════
+function showBluffModal(data) {
+  const { caught, accusedName, accuserName, pileCount, actualCards, claimedRank } = data;
+  document.getElementById('m-title').textContent = caught ? '🎯 BLUFF CAUGHT!' : '😏 HONEST PLAY!';
+  document.getElementById('m-title').className = caught ? 'win' : 'lose';
+  document.getElementById('m-body').innerHTML = caught
+    ? `${accusedName} claimed ${claimedRank}s — but the cards said otherwise! They take the pile.`
+    : `${accusedName} was honest! ${accuserName} takes the pile (${pileCount} cards).`;
+
+  const reveal = document.getElementById('m-reveal');
+  if (actualCards && actualCards.length) {
+    reveal.style.display = 'flex';
+    reveal.innerHTML = actualCards.map(c => `
+      <div class="play-card ${SUIT_COLORS[c.suit]||'black'}" style="cursor:default">
+        <div class="rank">${c.rank}</div>
+        <div class="suit">${c.suit}</div>
+      </div>`).join('');
+  } else {
+    reveal.style.display = 'none';
+  }
+
+  document.getElementById('m-btns').innerHTML = `<button class="btn btn-primary" onclick="closeModal()">Continue</button>`;
+  document.getElementById('overlay').classList.add('show');
+}
+
+function showEndModal(won, winnerName) {
+  document.getElementById('m-title').textContent = won ? `🏆 You Win!` : `${winnerName} Wins!`;
+  document.getElementById('m-title').className = won ? 'win' : 'lose';
+  document.getElementById('m-body').textContent = won
+    ? 'You played all your cards first. Master of deception!'
+    : `Better luck next time! ${winnerName} outsmarted the table.`;
+  document.getElementById('m-reveal').style.display = 'none';
+  document.getElementById('m-btns').innerHTML = isHost
+    ? `<button class="btn btn-primary" onclick="restartGame()">Play Again</button>
+       <button class="btn btn-secondary" onclick="goLobby()">Lobby</button>`
+    : `<button class="btn btn-secondary" onclick="goLobby()">Leave</button>`;
+  document.getElementById('overlay').classList.add('show');
+}
+
+function closeModal() { document.getElementById('overlay').classList.remove('show'); }
+
+function restartGame() {
+  closeModal();
+  send({ type: 'restartGame' });
+}
+
+function goLobby() {
+  closeModal();
+  sessionId = null; myPlayerId = null; isHost = false; gameState = null; selectedCards.clear();
+  showScreen('lobby');
+}
+
+// ══════════════════════════════════════════════
+//  SCREEN SWITCHER
+// ══════════════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ══════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ══════════════════════════════════════════════
+//  BOOT
+// ══════════════════════════════════════════════
+connect();
+</script>
+</body>
+</html>
